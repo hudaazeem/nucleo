@@ -70,8 +70,19 @@ const codonTable = {
     "GGG": "G"
 };
 button.addEventListener("click", () => {
-    var input = inputBox.value;
+    var input = inputBox.value.toUpperCase().replace(/\s/g, "");
 
+    if(input.length==0 || !/^[ATCG]+$/.test(input)){
+        alert("Please enter a valid DNA sequence");
+        return;
+    }
+
+    const statistics = sequenceStatistics(input);
+    const conversion = sequenceConversion(input);
+    const translation = sixFrameTranslation(input);
+    const orfs = sixFrameORFAnalysis(input);
+
+    displayStatistics(statistics);
 });
 
 function sequenceStatistics(sequence){
@@ -95,25 +106,6 @@ function sequenceStatistics(sequence){
     }
 
 
-function sequenceStatistics(sequence){
-    var length = sequence.length;
-    var aCount = 0;
-    var tCount = 0;
-    var gCount = 0;
-    var cCount = 0;
-
-    for(let i = 0; i<sequence.length; i++){
-        if(sequence.substring(i, i+1)==="A"){
-            aCount++;
-        }else if(sequence.substring(i, i+1)==="T"){
-            tCount++;
-        }else if(sequence.substring(i, i+1)==="G"){
-            gCount++;
-        }else{
-            cCount++;
-        }
-        
-    }
 
     var gcContent = Math.round(((cCount + gCount) / length) * 1000) / 10;
     var atContent = 100-gcContent;
@@ -129,18 +121,8 @@ function sequenceStatistics(sequence){
     }
 }
 
-    var atContent = 100-gcContent;
+    
 
-    return{
-        length: length,
-        adenineCount: aCount,
-        thymineCount: tCount,
-        guanineCount: gCount,
-        cytosineCount: cCount,
-        gcContent: gcContent,
-        atContent: atContent
-    }
-}
 
 function sequenceConversion(sequence){
     var comp = "";
@@ -203,5 +185,90 @@ function sixFrameTranslation(sequence){
         reverseFrame3: revFrame3
 
     }
+
+}
+
+function orfAnalysis(sequence,frame = 0){
+    const orfs = [];
+    const stopCodons = ["TAA", "TAG", "TGA"];
+    let startIndex= -1;
+    let endIndex = -1;
+    let length = 0;
+
+    for(let i = frame; i+2<sequence.length; i=i+3){
+        const codon = sequence.substring(i, i+3);
+        if(codon==="ATG" && startIndex===-1){
+            startIndex=i;
+        }
+
+        if(stopCodons.includes(codon) && startIndex !== -1){
+            endIndex=i+2;
+            length= endIndex-startIndex+1;
+            let updatedSequence = sequence.substring(startIndex, endIndex+1);
+            orfs.push({
+                start: startIndex,
+                end: endIndex,
+                length: length,
+                sequence: updatedSequence,
+                protein: proteinTranslation(updatedSequence)
+            });
+            startIndex=-1;
+            endIndex=-1;
+        }
+
+        
+    }
+    
+
+    return orfs;
+}
+
+function sixFrameORFAnalysis(sequence){
+    let frame1 = orfAnalysis(sequence, 0);
+    let frame2 = orfAnalysis(sequence, 1);
+    let frame3 = orfAnalysis(sequence, 2);
+    let revFrame1 = convertReverseCoordinates(orfAnalysis(sequenceConversion(sequence).reverseComplement, 0), sequence.length);
+    let revFrame2 = convertReverseCoordinates(orfAnalysis(sequenceConversion(sequence).reverseComplement, 1), sequence.length);
+    let revFrame3 = convertReverseCoordinates(orfAnalysis(sequenceConversion(sequence).reverseComplement, 2), sequence.length);
+
+    return{
+        frame1:frame1,
+        frame2:frame2,
+        frame3:frame3,
+        reverseFrame1:revFrame1,
+        reverseFrame2:revFrame2,
+        reverseFrame3:revFrame3
+    }
+}
+
+function convertReverseCoordinates(orfs, sequenceLength){
+    let updatedORFS=[];
+    for(let i = 0; i<orfs.length; i++){
+        updatedORFS.push({
+            start: sequenceLength -1-orfs[i].start,
+            end: sequenceLength-1-orfs[i].end,
+            length: orfs[i].length,
+            sequence: orfs[i].sequence,
+            protein: orfs[i].protein
+        })
+
+    }
+
+    return updatedORFS;
+}
+
+function displayStatistics(statistics){
+    let statisticsDiv = document.getElementById("statistics");
+    statisticsDiv.innerHTML = `
+    <h2>Sequence Statistics</h2>
+    <p>Sequence Length: ${statistics.length} bp</p>
+    <p>Adenine Count: ${statistics.adenineCount}</p>
+    <p>Thymine Count: ${statistics.thymineCount}</p>
+    <p>Guanine Count: ${statistics.guanineCount}</p>
+    <p>Cytosine Count: ${statistics.cytosineCount}</p>
+    <p>AT Content (%): ${statistics.atContent}</p>
+    <p>GC Content (%): ${statistics.gcContent}</p>
+    `;
+
 
 }
