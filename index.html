@@ -34,9 +34,25 @@
 
             </div>
             <div id="gc-analysis">
+                <h2>Sliding Window GC Analysis</h2>
+
+                <label for="window-size">Window Size: </label>
+                <input type="range" id="window-size" min="1" max="100" value="10">
+                <span id = "window-value">10</span>
+
+                <label for="step-size">Step Size</label>
+                <input type="range" id="step-size" min="1" max="10" value="1">
+                <span id="step-value">1</span>
+                <canvas id="gc-chart"></canvas>
 
             </div>
+
+            <div id="composition">
+                <h2>Nucleotide Composition</h2>
+                <canvas id="composition-chart"></canvas>
+            </div>
         </div>
+        <script src = "https://cdn.jsdelivr.net/npm/chart.js"></script>
         <script src="script.js"></script>
     </body>
 </html>

@@ -1,5 +1,15 @@
+let gcChart = null;
+let compositionChart = null;
+
 const inputBox = document.getElementById("input");
 const button = document.getElementById("start-button");
+const windowSlider=document.getElementById("window-size");
+const stepSlider=document.getElementById("step-size");
+const windowValue = document.getElementById("window-value");
+const stepValue=document.getElementById("step-value");
+
+let currentSequence="";
+
 const codonTable = {
     "UUU": "F",
     "UUC": "F",
@@ -69,6 +79,10 @@ const codonTable = {
     "GGA": "G",
     "GGG": "G"
 };
+
+windowSlider.addEventListener("input", updateGCAnalysis);
+stepSlider.addEventListener("input", updateGCAnalysis);
+
 button.addEventListener("click", () => {
     var input = inputBox.value.toUpperCase().replace(/\s/g, "");
 
@@ -76,13 +90,20 @@ button.addEventListener("click", () => {
         alert("Please enter a valid DNA sequence");
         return;
     }
-
+    currentSequence=input;
+    windowSlider.max=input.length;
+    stepSlider.max=input.length
     const statistics = sequenceStatistics(input);
     const conversion = sequenceConversion(input);
     const translation = sixFrameTranslation(input);
     const orfs = sixFrameORFAnalysis(input);
 
     displayStatistics(statistics);
+    displayConversion(conversion);
+    displayTranslation(translation);
+    displayORFs(orfs);
+    updateGCAnalysis();
+    displayComposition(statistics);
 });
 
 function sequenceStatistics(sequence){
@@ -271,4 +292,194 @@ function displayStatistics(statistics){
     `;
 
 
+}
+
+function displayConversion(conversion){
+    let conversionDiv = document.getElementById("conversion");
+
+    conversionDiv.innerHTML = `
+    <h2>Conversions</h2>
+    <p>Complement: ${conversion.complement}</p>
+    <p>Reverse Complement: ${conversion.reverseComplement}</p>
+    <p>RNA Sequence: ${conversion.rnaSequence}</p>
+    `;
+}
+
+function displayTranslation(translation){
+    let translationDiv = document.getElementById("translation");
+
+    translationDiv.innerHTML=`
+    <h2>Translations</h2>
+    <p>Frame 1: ${translation.frame1}</p>
+    <p>Frame 2: ${translation.frame2}</p>
+    <p>Frame 3: ${translation.frame3}</p>
+    <p>Reverse Frame 1: ${translation.reverseFrame1}</p>
+    <p>Reverse Frame 2: ${translation.reverseFrame2}</p>
+    <p>Reverse Frame 3: ${translation.reverseFrame3}</p>
+    `;
+}
+
+function displayORFs(orfs){
+    let orfDiv=document.getElementById("orf");
+
+    let html = `
+    <h2>Open Reading Frame Analysis</h2>
+    <table>
+        <tr>
+            <th>Frame</th>
+            <th>Start</th>
+            <th>End</th>
+            <th>Length</th>
+            <th>DNA Sequence</th>
+            <th>Protein</th>
+        </tr>
+    `;
+
+    const frames = {
+        "+1": orfs.frame1,
+        "+2": orfs.frame2,
+        "+3": orfs.frame3,
+        "-1": orfs.reverseFrame1,
+        "-2": orfs.reverseFrame2,
+        "-3": orfs.reverseFrame3
+    };
+    let orfCount = 0;
+    for(let frame in frames){
+        for(let i = 0; i< frames[frame].length; i++){
+            orfCount++;
+            let orf=frames[frame][i];
+
+            html+=`
+            <tr>
+                <td>${frame}</td>
+                <td>${orf.start}</td>
+                <td>${orf.end}</td>
+                <td>${orf.length}</td>
+                <td>${orf.sequence}</td>
+                <td>${orf.protein}</td>
+            </tr>`;
+        }
+    }
+    html += `</table>`;
+
+    if(orfCount===0){
+        html+="<p>No complete ORFs detected.</p>";
+    }
+
+    orfDiv.innerHTML = html;
+}
+
+
+function slidingWindowGC(sequence, windowSize, stepSize = 1){
+    const results = [];
+
+    if(!Number.isInteger(windowSize)||windowSize<1||!Number.isInteger(stepSize)||stepSize<1||windowSize>sequence.length){
+        return [];
+    }
+
+    for(let i = 0; i<=sequence.length-windowSize; i+=stepSize){
+        let window = sequence.substring(i, i+windowSize);
+        let gcContent = sequenceStatistics(window).gcContent;
+        results.push({
+            start: i,
+            end: i + windowSize-1,
+            gcContent: gcContent
+        })
+    }
+
+    return results;
+}
+
+function updateGCAnalysis(){
+    if(currentSequence.length===0){
+        return;
+    }
+
+    const windowSize=Number(windowSlider.value);
+    const stepSize=Number(stepSlider.value);
+
+    windowValue.textContent=windowSize;
+    stepValue.textContent=stepSize;
+
+    const results = slidingWindowGC(currentSequence, windowSize, stepSize);
+    displayGCChart(results);
+}
+
+function displayGCChart(results){
+    const canvas = document.getElementById("gc-chart");
+    const points = [];
+
+    for(let i = 0; i<results.length;i++){
+        points.push({
+            x: results[i].start,
+            y: results[i].gcContent
+        });
+    }
+
+    if(gcChart !== null){
+        gcChart.destroy();
+    }
+
+    gcChart = new Chart(canvas, {
+        type: "line",
+        data: {
+            datasets: [{
+                label: "GC Content (%)",
+                data: points,
+                borderColor: "#0d9488",
+                borderWidth: 2,
+                tension: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            animation: false,
+            scales: {
+                x: {
+                    type: "linear",
+                    title:{
+                        display: true,
+                        text: "Window Starting Position"
+                    }
+                },
+                y: {
+                    min: 0,
+                    max: 100,
+                    title: {
+                        display: true,
+                        text: "GC Content (%)"
+                    }
+                }
+            }
+        }
+    });
+}
+
+function displayComposition(statistics){
+    const canvas = document.getElementById("composition-chart");
+
+    if(compositionChart !== null){
+        compositionChart.destroy();
+    }
+
+    compositionChart = new Chart(canvas, {
+        type: "doughnut",
+        data: {
+            labels: ["Adenine", "Thymine", "Guanine", "Cytosine"],
+            datasets: [{
+                data: [
+                    statistics.adenineCount,
+                    statistics.thymineCount,
+                    statistics.guanineCount,
+                    statistics.cytosineCount
+                ],
+                backgroundColor: [
+                    "#16a34a",
+                    "#eab308",
+                    "#3b82f6",
+                    "#ef4444"
+                ]
+            }]
+        }
+    });
 }
